@@ -201,6 +201,12 @@ export const getCantidadEgreSedesAnio = async (req, res) => {
 
 export const getEgresadosPromedios = async (req, res) => {
   const { anio, car, lapso, ficola, ffcola } = req.params;
+  // filtros opcionales por query: ?propuesta=1&ubicacion=2 (propuesta del alumno y sede)
+  const propuesta = req.query.propuesta ? Number(req.query.propuesta) : null;
+  const ubicacion = req.query.ubicacion ? Number(req.query.ubicacion) : null;
+  if ((propuesta !== null && !Number.isInteger(propuesta)) || (ubicacion !== null && ![1, 2, 3, 4].includes(ubicacion))) {
+    return res.status(400).json({ error: 'Propuesta o ubicación inválida' });
+  }
 
   // --- 1. Resolver rango de fechas ---
   let fecha_i, fecha_f;
@@ -222,7 +228,7 @@ export const getEgresadosPromedios = async (req, res) => {
     const rangos = {
       C: [`${anioNum}-01-01`,     `${anioNum + 1}-01-01`],
       L: [`${anioNum}-04-01`,     `${anioNum + 1}-04-01`],
-      E: [`${anioNum - 1}-09-30`, `${anioNum}-10-01`],
+      E: [`${anioNum - 1}-10-01`, `${anioNum}-10-01`],
     };
 
     if (!rangos[lapso]) {
@@ -286,12 +292,14 @@ export const getEgresadosPromedios = async (req, res) => {
       AND fecha_egreso >= $1::date
       AND fecha_egreso < $2::date
       AND certificado = ANY($3::int[])
+      AND ($4::int IS NULL OR alu.propuesta = $4)
+      AND ($5::int IS NULL OR alu.ubicacion = $5)
     ORDER BY certificado, "nameC", fecha_egreso
   `;
 
   try {
     await coneccionDB.query('SET search_path = negocio');
-    const resp = await coneccionDB.query(sql, [fecha_i, fecha_f, certIds]);
+    const resp = await coneccionDB.query(sql, [fecha_i, fecha_f, certIds, propuesta, ubicacion]);
     return res.send(resp.rows);
   } catch (error) {
     console.error('getEgresadosPromedios:', error);

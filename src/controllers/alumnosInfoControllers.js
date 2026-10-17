@@ -1597,6 +1597,57 @@ export const controlMatricula = async (req, res) => {
 };
 
 
+////promedio general con aplazos hasta una fecha de corte
+export const calcularPromedioConAplazos = async (req, res) => {
+  const { fecha } = req.params;
+
+  // Date.parse acepta fechas inexistentes (2026-02-30): se compara contra la fecha normalizada
+  const fechaNormalizada = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? new Date(`${fecha}T00:00:00Z`) : null;
+  if (!fechaNormalizada || isNaN(fechaNormalizada) || fechaNormalizada.toISOString().slice(0, 10) !== fecha) {
+    return res.status(400).json({ message: 'Fecha invalida, formato esperado YYYY-MM-DD' });
+  }
+
+  const sqlUpdate = `
+    UPDATE fce_per.alumnos_info
+    SET promediocafecha = negocio.f_promedio_gral_con_aplazos(alumno, $1::date),
+        fechacalpromedio = $1::date
+    WHERE alumno = $2
+  `;
+
+  // f_promedio crea una tabla temporal por llamada: se procesa alumno por alumno (una transaccion
+  // por update) para no agotar max_locks_per_transaction. Ademas llama a f_promedio sin esquema,
+  // por eso negocio va en el search_path de esta conexion.
+  const client = await coneccionDB.connect();
+  try {
+    await client.query('SET search_path TO negocio, public');
+    const { rows } = await client.query('SELECT alumno FROM fce_per.alumnos_info');
+    if (rows.length === 0) {
+      return res.status(409).json({ message: 'La tabla alumnos_info esta vacia: primero hay que cargar los alumnos' });
+    }
+
+    let actualizados = 0;
+    let errores = 0;
+    for (const { alumno } of rows) {
+      try {
+        await client.query(sqlUpdate, [fecha, alumno]);
+        actualizados++;
+      } catch (error) {
+        errores++;
+        console.error(`Error calculando promedio con aplazos para alumno ${alumno}:`, error.message);
+      }
+    }
+
+    res.status(200).json({ message: 'Proceso finalizado correctamente', actualizados, errores });
+  } catch (error) {
+    console.error('Error durante el calculo de promedio con aplazos:', error);
+    res.status(500).json({ message: 'Error al procesar los datos' });
+  } finally {
+    await client.query('RESET search_path').catch(() => {});
+    client.release();
+  }
+};
+
+
 ////copia real del llenado de informacion solo para anio ultima perdida de regularidad
 async function infoOneparcial(tp) {
   let client;
