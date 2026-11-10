@@ -67,7 +67,7 @@ export const getListadoEgreSedeCarreraAnio = async (req, res) => {
     from negocio.sga_certificados_otorg sco
     inner join negocio.sga_alumnos sa on sa.alumno=sco.alumno
     inner join negocio.mdp_personas mp on mp.persona=sco.persona 
-    where sa.ubicacion=${sede} and sco.certificado  in (3,4,5,6,7,9,16,17,25,26) and sa.propuesta=${car} and sco.anulado=0 and sco.fecha_egreso >='${fecha_i}' and sco.fecha_egreso <'${fecha_f}' `
+    where sa.ubicacion=${sede} and sco.certificado  in (3,4,5,6,7,9,28,30,31,32,33,34) and sa.propuesta=${car} and sco.anulado=0 and sco.fecha_egreso >='${fecha_i}' and sco.fecha_egreso <'${fecha_f}' `
 
 
 
@@ -113,7 +113,7 @@ export const getCantidadEgreSedeCarreraAnio = async (req, res) => {
     count(sa.propuesta) from negocio.sga_certificados_otorg sco
     inner join negocio.sga_alumnos sa on sa.alumno=sco.alumno
     inner join negocio.mdp_personas mp on mp.persona=sco.persona 
-    where sa.ubicacion in (${ubicacion}) and certificado  in (3,4,5,6,7,9, 16, 17, 25, 26) and sco.anulado=0 and sco.fecha_egreso >='${fecha_i}' and sco.fecha_egreso <'${fecha_f}' 
+    where sa.ubicacion in (${ubicacion}) and certificado  in (3,4,5,6,7,9, 28, 30, 31, 32, 33, 34) and sco.anulado=0 and sco.fecha_egreso >='${fecha_i}' and sco.fecha_egreso <'${fecha_f}' 
     group by sa.propuesta
     `
     //console.log(sql)
@@ -167,7 +167,7 @@ export const getCantidadEgreSedesAnio = async (req, res) => {
   const [fecha_i, fecha_f] = rangos[lapso];
 
   // --- 3. Query parametrizada ---
-  const CERTIFICADOS = [3, 4, 5, 6, 7, 9, 16, 17, 25, 26];
+  const CERTIFICADOS = [3, 4, 5, 6, 7, 9, 16, 17, 25, 28,30,31,32,33,34];
 
   const sql = `
     SELECT
@@ -238,7 +238,7 @@ export const getEgresadosPromedios = async (req, res) => {
   }
 
   // --- 2. Resolver certificados (whitelist) ---
-  const VALID_CERTS = [3, 4, 5, 6, 7, 9, 16, 17, 25, 26];
+  const VALID_CERTS = [3, 4, 5, 6, 7, 9, 28, 30, 31, 32, 33, 34];
 
   let certIds;
   if (car === 'T') {
@@ -265,14 +265,20 @@ export const getEgresadosPromedios = async (req, res) => {
         WHEN 1 THEN 'MZA' WHEN 2 THEN 'SRF'
         WHEN 3 THEN 'GALV' WHEN 4 THEN 'ESTE'
       END AS sede,
-      CASE certificado
-        WHEN 3 THEN 'CPN' WHEN 4 THEN 'LA'
-        WHEN 5 THEN 'LE'  WHEN 6 THEN 'LNRG'
-        WHEN 7 THEN 'LLO' WHEN 9 THEN 'CP'
+      CASE
+        WHEN certificado = 3 THEN 'CPN'
+        WHEN certificado IN (4,31) THEN 'LA'
+        WHEN certificado IN (5,32) THEN 'LE'
+        WHEN certificado = 6 THEN 'LNRG'
+        WHEN certificado IN (7,33,34) THEN 'LLO'
+        WHEN certificado IN (9,30) THEN 'CP'
+        WHEN certificado = 28 THEN 'LGTO'
       END AS propuesta,
       ROUND(promedio, 2) AS promedio,
       ROUND(promedio_sin_aplazos, 2) AS promesa,
       TO_CHAR(fecha_egreso, 'dd-mm-yyyy') AS fecha_egreso,
+      cer.nro_registro_diploma_fac AS nro_egreso,
+      TO_CHAR(per.fecha_nacimiento, 'dd-mm-yyyy') AS fecha_nacimiento,
       negocio.get_anio_academico_ingreso_alumno(cer.alumno, 1) AS anio,
       negocio.get_anio_academico_ingreso_alumno(cer.alumno, 2) AS aniop,
       ROUND(
@@ -335,7 +341,7 @@ const cantidadEgrAnioPropuestas = async (anio, lapso) => {
     let sqlstr = `select case certificado when 3 then 'CPN' when 4 then 'LA' when 5 then 'LE' when 6 then 'LNRG' when 7 then 'LLO' when 9 then 'CP' end as propuesta, count(certificado)
     , sexo from negocio.sga_certificados_otorg cert
     inner join negocio.mdp_personas mp on mp.persona=cert.persona
-    where cert.anulado=0 and fecha_egreso >='${fecha_i}' and fecha_egreso<'${fecha_f}' and cert.certificado in (3,4,5,6,7,9,16,17,25,26)
+    where cert.anulado=0 and fecha_egreso >='${fecha_i}' and fecha_egreso<'${fecha_f}' and cert.certificado in (3,4,5,6,7,9,28,30,31,32,33,34)
     group by certificado,sexo
     `
 
@@ -425,7 +431,7 @@ export const obtenerCertificadosPorAnio = async (req, res) => {
             const query = `
           SELECT COUNT(*) AS cantidad
           FROM negocio.sga_certificados_otorg sco
-          WHERE certificado IN (3,4,5,6,7,9,16,17,25,26)
+          WHERE certificado IN (3,4,5,6,7,9,28,30,31,32,33,34)
             AND sco.anulado = 0
             AND fecha_egreso >= $1
             AND fecha_egreso <= $2

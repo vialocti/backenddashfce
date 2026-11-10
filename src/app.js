@@ -22,6 +22,7 @@ import egresadosRoutes from './routes/egresadosRoutes.js'
 import examenesRoutes from './routes/examenesRoutes.js'
 import indicerendimientoRoutes from './routes/indicerendimientoRoutes.js'
 import abanderadosRoutes from './routes/abanderadosRoutes.js'
+import botMesasRoutes from './routes/botMesasRoutes.js'
 import { verificarToken } from './middlewares/authMiddleware.js'
 //
 
@@ -68,6 +69,7 @@ app.use('/padrones', padronesRoutes)
 app.use('/procesos', processosRoutes)
 app.use('/indices-rendimiento', indicerendimientoRoutes)
 app.use('/abanderados', abanderadosRoutes)
+app.use('/botmesas', botMesasRoutes)
 app.use(verificarToken)
 app.use('/datosanalisis', opeanaiRoutes)
 export default app
