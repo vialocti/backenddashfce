@@ -1441,7 +1441,7 @@ export const controlCalidadAluinfo = async (req, res) => {
 };
 
 
-///////
+/*
 async function getPorcentajeAvancePropuesta(alumno, tipo = 'FINAL', flag = false) {
   
   try {
@@ -1509,34 +1509,45 @@ export const controlPorcentaje = async (req, res) => {
     res.status(500).json({ message: 'Error al procesar los datos' });
   }
 };
-/* luego remplazar
+*/
+const TAMANO_LOTE = Number(process.env.PORCENTAJE_LOTE || 200)
+
 export const controlPorcentaje = async (req, res) => {
-  const { tipoO } = req.params;
-  const whereExt = tipoO === 'P' ? 'WHERE completado IS NULL' : '';
+  const { tipoO } = req.params
+  const filtro = tipoO === 'P' ? 'WHERE completado IS NULL' : ''
 
-  const sql = `
-    UPDATE fce_per.alumnos_info ai
-    SET completado = COALESCE(
-      (SELECT porcentaje_avance 
-       FROM negocio.get_porcentaje_avance_propuesta(ai.alumno, 'FINAL', false)),
-      0
-    )
-    ${whereExt}
-  `;
-
+  const client = await coneccionDB.connect()
   try {
-    const result = await coneccionDB.query(sql);
-    res.status(200).json({ 
-      message: 'Proceso finalizado correctamente',
-      actualizados: result.rowCount 
-    });
+    await client.query('SET search_path TO negocio, public')
+
+    const { rows } = await client.query(`SELECT alumno FROM fce_per.alumnos_info ${filtro}`)
+    const alumnos = rows.map((r) => r.alumno)
+
+    let actualizados = 0
+    for (let i = 0; i < alumnos.length; i += TAMANO_LOTE) {
+      const lote = alumnos.slice(i, i + TAMANO_LOTE)
+      const { rowCount } = await client.query(
+        `UPDATE fce_per.alumnos_info ai
+         SET completado = COALESCE((
+           SELECT p.porcentaje_avance
+           FROM negocio.get_porcentaje_avance_propuesta(ai.alumno, 'FINAL', false) p
+           LIMIT 1
+         ), 0)
+         WHERE ai.alumno = ANY($1::int[])`,
+        [lote]
+      )
+      actualizados += rowCount
+    }
+
+    res.status(200).json({ message: 'Proceso finalizado correctamente', actualizados })
   } catch (error) {
-    console.error('Error durante el control de porcentaje:', error);
-    res.status(500).json({ message: 'Error al procesar los datos' });
+    console.error('Error durante el proceso de control de porcentaje carrera:', error)
+    res.status(500).json({ message: 'Error al procesar los datos' })
+  } finally {
+    await client.query('RESET search_path').catch(() => {})
+    client.release()
   }
 };
-*/
-//control de matricula
 
 const traerlegajo = async (alumno) => {
 
