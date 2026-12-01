@@ -1,7 +1,7 @@
 
 import dotenv from 'dotenv'
 import coneccionDB from "../database";
-import openai from "../configopenai.js";
+import openai, { MODELO_IA, ESFUERZO_IA } from "../configopenai.js";
 import { readFile } from "fs/promises";
 import puppeteer from 'puppeteer';
 import { plantillaBase } from '../utiles/pdfTemplates.js';
@@ -53,7 +53,8 @@ export const consultasOpenai = async (req, res) => {
   try {
     // Crear una solicitud de completación a OpenAI
     const response = await openai.chat.completions.create({
-      model: "gpt-4-turbo", // El modelo de GPT que estamos usando
+      model: MODELO_IA,
+      reasoning_effort: ESFUERZO_IA,
       messages: [
         {
           role: "system", 
@@ -311,7 +312,8 @@ export const askAssistant_R = async (req, res) => {
     }
 
     const response = await client.responses.create({
-      model: "gpt-4.1-mini",
+      model: MODELO_IA,
+      reasoning: { effort: ESFUERZO_IA },
       input: [
         {
           role: "system",
@@ -431,7 +433,8 @@ export const askAssistant_R = async (req, res) => {
     ];
 
     const response = await client.responses.create({
-      model: "gpt-4.1-mini",
+      model: MODELO_IA,
+      reasoning: { effort: ESFUERZO_IA },
       input: [
         {
           role: "system",
@@ -509,7 +512,8 @@ export const getAnalizador_datos_R = async (req, res) => {
     const queryText = consulta;
 
     const response = await client.responses.create({
-      model: "gpt-4.1-mini",
+      model: MODELO_IA,
+      reasoning: { effort: ESFUERZO_IA },
       input: [
         {
           role: "system",
@@ -588,7 +592,8 @@ export const handlePromptResponse = async (req, res) => {
     const queryText = Array.isArray(consulta) ? consulta.join(", ") : consulta;
     console.log(queryText)
     const response = await client.responses.create({
-      model: "gpt-4.1-mini",
+      model: MODELO_IA,
+      reasoning: { effort: ESFUERZO_IA },
       input: [
         {
           role: "system",
@@ -706,7 +711,8 @@ export const generateInformeIA_actividades_historicas = async (req, res) => {
                     Datos: ${JSON.stringify(datos?.slice(0, 150))}`; // Limitamos para evitar errores de tokens
 
     const response = await client.responses.create({
-      model: "gpt-4o",
+      model: MODELO_IA,
+      reasoning: { effort: ESFUERZO_IA },
       input: [
         {
           role: "system",
@@ -739,7 +745,6 @@ export const generateInformeIA_actividades_historicas = async (req, res) => {
         },
         { role: "user", content: prompt }
       ],
-      temperature: 0.2,
     });
 
     const textoAI = response.output_text || "No se pudo generar el análisis.";
@@ -819,7 +824,8 @@ export const ejecutarEquivalencias = async (req, res) => {
 
     // 3. Llamada al Orquestador
     const run = await openai.responses.create({
-      model: "gpt-4o-mini",
+      model: MODELO_IA,
+      reasoning: { effort: ESFUERZO_IA },
       // Convertimos el objeto a string para que entre como 'input_as_text'
       input: JSON.stringify(payloadParaAgente),
       metadata: {

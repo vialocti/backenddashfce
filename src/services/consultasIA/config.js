@@ -19,7 +19,8 @@ export const TABLAS_PERMITIDAS = [
 export const PATRON_COLUMNA_OCULTA =
   /(documento|dni|cuil|cuit|apellido|nombres|apynom|nacim|mail|correo|telef|celular|domicil|direcc)/i
 
-export const MODELO = process.env.IA_SQL_MODEL || 'gpt-4.1-mini'
+export const MODELO = process.env.IA_SQL_MODEL || 'gpt-6-luna'
+export const ESFUERZO = process.env.IA_SQL_REASONING_EFFORT || 'low'
 
 // Rol de solo lectura opcional. Si esta definido, cada consulta corre con
 // SET LOCAL ROLE <rol>, asi los permisos los limita la propia base.
@@ -31,7 +32,6 @@ export const MAX_PREGUNTA = 500
 export const MAX_SQL = 4000
 export const MAX_PARAMETROS = 8
 export const CACHE_ESQUEMA_MS = 10 * 60 * 1000
-export const VIGENCIA_FIRMA = '12h'
 
 // Vocabulario de la facultad: como se traducen los terminos del usuario a columnas y codigos
 export const GLOSARIO = `

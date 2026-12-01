@@ -1,8 +1,8 @@
-import jwt from 'jsonwebtoken'
 import openai from '../../configopenai.js'
 import coneccionDB from '../../database.js'
-import { GLOSARIO, MAX_FILAS, MODELO, ROL_DB, TIMEOUT_MS, VIGENCIA_FIRMA } from './config.js'
+import { ESFUERZO, GLOSARIO, MAX_FILAS, MODELO, ROL_DB, TIMEOUT_MS } from './config.js'
 import { cargarEsquema } from './esquema.js'
+import { buscarConsultas, guardarConsulta } from './registro.js'
 import { validarSQL } from './validarSQL.js'
 
 const INTENTOS = 2
@@ -94,7 +94,7 @@ async function pedirConsulta(esquema, pregunta, historial, correccion) {
 
   const r = await openai.chat.completions.create({
     model: MODELO,
-    temperature: 0,
+    reasoning_effort: ESFUERZO,
     messages,
     response_format: FORMATO_RESPUESTA,
   })
@@ -125,24 +125,27 @@ export async function ejecutarConsulta(sql, valores) {
   }
 }
 
-// La firma permite volver a ejecutar la misma consulta con otros valores sin aceptar SQL del cliente
-const firmar = (sql, cantParametros) =>
-  jwt.sign({ sql, n: cantParametros, uso: 'consulta-ia' }, process.env.JWT_SECRET, { expiresIn: VIGENCIA_FIRMA })
-
 const aValores = (parametros) => parametros.map((v) => (v === '' || v == null ? null : String(v)))
 
 /**
  * Pregunta -> SQL -> resultado. Si el SQL no pasa la validacion o falla al ejecutarse,
  * se le devuelve el motivo al modelo una vez para que lo corrija.
+ * Cada intercambio queda guardado (registro.js); al cliente le llega su id, nunca el SQL.
  */
 export async function responderPregunta(pregunta, historial = []) {
+  const inicio = Date.now()
+  const registrar = (datos) => guardarConsulta({ pregunta, modelo: MODELO, duracionMs: Date.now() - inicio, ...datos })
+
   const esquema = await cargarEsquema()
   if (!esquema.tablasPermitidas.size) throw new Error('No hay tablas habilitadas para consultar.')
 
   let correccion = null
   for (let intento = 1; intento <= INTENTOS; intento++) {
     const r = await pedirConsulta(esquema, pregunta, historial, correccion)
-    if (r.tipo !== 'consulta') return { tipo: r.tipo, mensaje: r.explicacion }
+    if (r.tipo !== 'consulta') {
+      await registrar({ tipo: r.tipo, explicacion: r.explicacion })
+      return { tipo: r.tipo, mensaje: r.explicacion }
+    }
 
     const valores = aValores(r.parametros.map((p) => p.valor))
     const v = validarSQL(r.sql, valores.length, esquema)
@@ -153,13 +156,21 @@ export async function responderPregunta(pregunta, historial = []) {
 
     try {
       const resultado = await ejecutarConsulta(v.sql, valores)
-      return {
+      const id = await registrar({
         tipo: 'consulta',
         titulo: r.titulo,
         explicacion: r.explicacion,
         sql: v.sql,
         parametros: r.parametros,
-        firma: firmar(v.sql, valores.length),
+        filas: resultado.filas.length,
+        truncado: resultado.truncado,
+      })
+      return {
+        tipo: 'consulta',
+        id,
+        titulo: r.titulo,
+        explicacion: r.explicacion,
+        parametros: r.parametros,
         ...resultado,
       }
     } catch (e) {
@@ -167,30 +178,29 @@ export async function responderPregunta(pregunta, historial = []) {
       correccion = { sql: r.sql, motivo: `PostgreSQL devolvio el error "${e.message}"` }
     }
   }
+  await registrar({ tipo: 'error', sql: correccion?.sql, explicacion: correccion?.motivo })
   return {
     tipo: 'error',
     mensaje: 'No pude armar una consulta valida para ese pedido. Probá reformularlo con otras palabras.',
   }
 }
 
-/** Vuelve a ejecutar una consulta ya generada, con nuevos valores de parametros. */
-export async function reejecutar(firma, parametros) {
-  let datos
-  try {
-    datos = jwt.verify(firma, process.env.JWT_SECRET)
-  } catch {
-    return { tipo: 'error', mensaje: 'La consulta vencio. Volvé a pedirla.' }
-  }
-  if (datos.uso !== 'consulta-ia' || !Array.isArray(parametros) || parametros.length !== datos.n) {
+/** Vuelve a ejecutar una consulta guardada (por su id) con nuevos valores de parametros. */
+export async function reejecutar(id, parametros) {
+  const guardada = (await buscarConsultas([id])).get(String(id))
+  if (!guardada) return { tipo: 'error', mensaje: 'No encontré esa consulta. Volvé a pedirla.' }
+
+  const n = Array.isArray(guardada.parametros) ? guardada.parametros.length : 0
+  if (!Array.isArray(parametros) || parametros.length !== n) {
     return { tipo: 'error', mensaje: 'Los parametros no coinciden con la consulta.' }
   }
 
   const esquema = await cargarEsquema()
-  const v = validarSQL(datos.sql, datos.n, esquema)
+  const v = validarSQL(guardada.sql, n, esquema)
   if (!v.ok) return { tipo: 'error', mensaje: v.error }
 
   try {
-    return { tipo: 'consulta', ...(await ejecutarConsulta(v.sql, aValores(parametros))) }
+    return { tipo: 'consulta', id: String(id), ...(await ejecutarConsulta(v.sql, aValores(parametros))) }
   } catch (e) {
     console.error('consultasIA: fallo al reejecutar ->', e.message)
     return { tipo: 'error', mensaje: 'No se pudo ejecutar con esos valores. Revisá que tengan el formato esperado.' }

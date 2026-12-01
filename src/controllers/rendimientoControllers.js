@@ -5,7 +5,7 @@
 import puppeteer from 'puppeteer';
 import coneccionDB from '../database.js'
 import { format } from '@fast-csv/format';
-import openai from '../configopenai.js';
+import openai, { MODELO_IA, ESFUERZO_IA } from '../configopenai.js';
 
 /*
 export const nameFuncion = async (req, res) => {
@@ -1155,8 +1155,9 @@ export const generateInformeIA_actividades_historicas = async (req, res) => {
                         Datos históricos detallados: ${JSON.stringify(datos)}`;
 
     const response = await client.responses.create({
-      model: "gpt-4o",
-      messages: [
+      model: MODELO_IA,
+      reasoning: { effort: ESFUERZO_IA },
+      input: [
         {
           role: "system",
           content: "Eres un analista académico experto. Genera un informe detallado. Responde ÚNICAMENTE en formato HTML usando etiquetas <h2>, <p>, <ul>, <li>. No incluyas etiquetas <html> ni <body>."
@@ -1166,7 +1167,6 @@ export const generateInformeIA_actividades_historicas = async (req, res) => {
           content: prompt
         }
       ],
-      temperature: 0.7,
     });
 
     // Corregido: La respuesta en OpenAI v4 se accede mediante choices[0].message.content
