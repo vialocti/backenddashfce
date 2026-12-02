@@ -296,14 +296,16 @@ export const getActividadCantiInscriptosPorSede = async (req, res) => {
     inner join negocio.sga_periodos_lectivos spl on spl.periodo_lectivo =sc.periodo_lectivo
     inner join negocio.sga_periodos sp on sp.periodo =spl.periodo
     inner join negocio.sga_periodos_genericos spgt on spgt.periodo_generico  = sp.periodo_generico 
-    where sp.anio_academico =${anioE} and not sc.nombre like'V%' and sa.propuesta in (2,3,6,7,8)
+    where sp.anio_academico =$1 and not sc.nombre like'V%' and sc.estado='A'
     group by sc.ubicacion, sa.propuesta,sa.plan_version, sic.estado
     order by sc.ubicacion, sa.propuesta,sa.plan_version, sic.estado 
 `
+  // Mismo criterio que cantiInscActividadComi (pantalla Inscripciones Sede): todas las
+  // carreras y solo comisiones activas, para que los totales coincidan entre pantallas.
   try {
 
 
-    const resu = await coneccionDB.query(sqlstr)
+    const resu = await coneccionDB.query(sqlstr, [anioE])
     res.send(resu.rows)
   } catch (error) {
     console.log(error)
@@ -330,14 +332,14 @@ export const getInscriptosSedeAnio = async (req, res) => {
     inner join negocio.sga_periodos_lectivos spl on spl.periodo_lectivo =sc.periodo_lectivo
     inner join negocio.sga_periodos sp on sp.periodo =spl.periodo
     inner join negocio.sga_periodos_genericos spgt on spgt.periodo_generico  = sp.periodo_generico
-    where sp.anio_academico =$1 and not sc.nombre like'V%' and sa.propuesta in (2,3,6,7,8)
+    where sp.anio_academico =$1 and not sc.nombre like'V%' and sc.estado='A'
 
     group by sc.ubicacion, sa.propuesta,sa.plan_version
     order by sc.ubicacion, sa.propuesta,sa.plan_version`
 
+  // Mismo universo que traerinscriptostotsede, para que la relación inscripciones/alumno sea consistente
   try {
     const resu = await coneccionDB.query(sqlstr, [anio])
-    console.log(resu.rows)
     res.send(resu.rows)
   }
   catch (error) {

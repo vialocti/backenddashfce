@@ -10,6 +10,7 @@ const rows = await axios.get(`${uri}/comisionesnumero/${anio}/${nmateria}`)getCo
 import dotenv from 'dotenv'
 import coneccionDB from '../database.js'
 import { convertirDatosNew } from './cursadasControllers.js'
+import { grabarHistorico } from '../services/resultadosComision/resultadosComision.service.js'
 dotenv.config()
 //const coneccionDB = require('../database.js');
 //const { convertirDatos } = require('./cursadasControllers.js');
@@ -207,51 +208,19 @@ const getListadomateriasComisionRec = async (anio, sede) => {
 
 //import {getListMateriasComision,getComisionesAnioMateria,resultadoActaDetallesporComisiones} from './cursadasControllers.js'
 
+// Paso 1 del proceso histórico (aplicativo admin "Indices Historicos" y flujo n8n).
+// Usa el mismo cálculo que la pantalla Resultado Actividad (services/resultadosComision):
+// sede por ubicación de la comisión (incluye las comisiones a distancia), sin filas
+// rectificadas y solo comisiones con todas sus actas cerradas. Graba también E1/E2 y los
+// índices de ciclo, así que los pasos 2 y 3 ya no tienen que recalcular nada.
 export const grabardatosCursadas = async (req, res) => {
   const { anio, sede, recursado } = req.params;
-
+  if (!/^\d{4}$/.test(anio) || !/^[1-9]$/.test(sede) || !['N', 'R', 'S'].includes(recursado)) {
+    return res.status(400).send({ error: 'Parámetros inválidos (anio, sede, recursado N/R/S).' });
+  }
   try {
-    const materias = recursado === 'S'
-      ? await getListadomateriasComisionRec(anio, sede)
-      : await getListMateriasComision(anio);
-
-    if (!materias || materias.length === 0) {
-      return res.status(404).send({ message: 'No se encontraron materias' });
-    }
-
-    const sedeCod = sede === '1' ? 'M' : sede === '2' ? 'S0' : sede === '3' ? 'GA' : 'SM';
-
-    const arrayCapo = [];
-
-    for (const materia of materias) {
-      const comisiones = await getNrocomisionesMateria(anio, materia.nombre);
-
-      if (comisiones && comisiones.length > 0) {
-        const comisionesN = comisiones.map(c => c.comision).join(',');
-
-        arrayCapo.push({
-          actividad: materia.nombre,
-          anio,
-          sede: sedeCod,
-          comisionesN,
-        });
-      }
-    }
-
-    // Procesar todos los elementos en paralelo (o secuencial si es sensible a concurrencia)
-    const resultados = await Promise.all(arrayCapo.map(async (elemento) => {
-      return await resultadoDetallesporComisionesH(
-        elemento.anio,
-        elemento.comisionesN,
-        elemento.sede,
-        elemento.actividad,
-        recursado
-      );
-    }));
-
-    //console.log('Procesamiento finalizado');
-    res.status(201).send({ message: 'OK', cantidad: resultados.length });
-
+    const resultado = await grabarHistorico(Number(anio), Number(sede), recursado);
+    res.status(201).send({ message: 'OK', ...resultado });
   } catch (error) {
     console.error('Error en grabardatosCursadas:', error);
     res.status(500).send({ error: 'Error al procesar datos de cursadas' });
@@ -494,37 +463,11 @@ export const grabarMateriasAprobadasCiclo =async (req,res)=>{
 */
 
 /////////
+// Paso 2 del proceso histórico: E1/E2 ya se graban en el paso 1 (grabardatosCursadas)
+// con el mismo criterio. Se mantiene el endpoint para el aplicativo admin y el flujo n8n.
 export const grabarMateriasAprobadasCiclo = async (req, res) => {
-  const { anio, sede } = req.params;
-
-  const sqlstr = `
-    SELECT comision, codmat, propuesta, id 
-    FROM fce_per.dash_actividad_resultados 
-    WHERE anio_academico = $1 AND sede = $2
-  `;
-
-  try {
-    const result = await coneccionDB.query(sqlstr, [anio, sede]);
-
-    for (const element of result.rows) {
-      let aprobadase1 = await traerExamenAprobadosComision(anio, element.comision, element.propuesta, element.codmat, 1);
-      let aprobadase2 = await traerExamenAprobadosComision(anio, element.comision, element.propuesta, element.codmat, 2);
-      const promocionados = await traerPromocionados(element.id);
-
-      aprobadase1 += parseInt(promocionados);
-      aprobadase2 += parseInt(promocionados);
-
-      await actualizar_datos(element.id, aprobadase1, aprobadase2);
-    }
-
-    return res.json({ message: 'Ok' });
-
-  } catch (error) {
-    console.error("Error en grabarMateriasAprobadasCiclo:", error);
-    return res.status(500).json({ error: 'Error procesando materias aprobadas' });
-  }
+  return res.json({ message: 'Ok (aprobadas por ciclo incluidas en el paso de cursadas)' });
 };
-
 
 
 //////////
@@ -659,6 +602,8 @@ export const calculoIndicesTotales = async (req, res) => {
     const result = await coneccionDB.query(sqlstr)
     // se espera cada UPDATE: la respuesta 'Ok' solo se envia cuando los indices ya estan grabados
     for (const element of result.rows) {
+      // Sin base (p. ej. solo promocionados) no hay relación que calcular: el paso 1 ya grabó 0
+      if (!Number(element.total_inscriptos)) continue
       let totai = element.total_inscriptos
       let r_regu = element.relacion_regular
       //let r_promo = element.relacion_promocion

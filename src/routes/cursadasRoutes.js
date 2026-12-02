@@ -35,6 +35,7 @@ import {
     traerPeriodosgenCursadas
 } from '../controllers/cursadasControllers.js'
 
+import { getMateriasResultados, getResultadosComision } from '../controllers/resultadosComisionControllers.js'
 import { Router } from 'express'
 
 const router = Router()
@@ -61,6 +62,9 @@ router.get('/cantiInscActividadComi/:anio/:sede/:actividad', getActividadComisio
 router.get('/detalleactasCur/:anio/:origen/:periodo', resultadoActaDetallesporPeriodo)
 router.get('/detalleporcomision/:anio/:ncomision', resultadoActaDetallesporComision)
 router.get('/detalleporcomisiones/:anio/:ncomisiones/:codsede/:recursado/:propuesta', resultadoActaDetallesporComisiones)
+// Resultado Actividad: reemplaza a materiascomision + comisionesnumero + detalleporcomisiones
+router.get('/resultados-comision/materias/:anio', getMateriasResultados)
+router.get('/resultados-comision/:anio/:elemento', getResultadosComision)
 
 router.get('/actividadeshistoricos/:sede/:propuesta/:periodo/:anioI', traerActividadesHistoricas)
 
